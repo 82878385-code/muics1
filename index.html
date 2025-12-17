@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极简专业音乐播放器 - 泡面文文制作</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap');
+
+        :root {
+            --primary: #8b5cf6;
+            --secondary: #ec4899;
+            --accent: #06b6d4;
+            --glass: rgba(20, 20, 30, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.15);
+        }
+
+        body {
+            background: #0f172a;
+            color: white;
+            font-family: 'Poppins', 'Inter', system-ui, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* 动态彩色背景光晕 */
+        .bg-glow {
+            position: absolute;
+            width: 40vw;
+            height: 40vw;
+            filter: blur(100px);
+            border-radius: 50%;
+            z-index: -1;
+            opacity: 0.4;
+            animation: pulse 10s infinite alternate;
+        }
+        .glow-1 { background: var(--primary); top: -10%; left: -10%; }
+        .glow-2 { background: var(--secondary); bottom: -10%; right: -10%; }
+        .glow-3 { background: var(--accent); top: 50%; left: 50%; transform: translate(-50%, -50%); }
+
+        @keyframes pulse {
+            0% { transform: scale(1) translate(0, 0); }
+            100% { transform: scale(1.2) translate(10%, 10%); }
+        }
+
+        .glass-panel {
+            background: var(--glass);
+            backdrop-filter: blur(25px);
+            border: 1px solid var(--glass-border);
+            border-radius: 2.5rem;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.8),
+                        inset 0 0 0 1px rgba(255,255,255,0.05);
+        }
+
+        .song-list::-webkit-scrollbar { width: 5px; }
+        .song-list::-webkit-scrollbar-thumb {
+            background: linear-gradient(to bottom, var(--primary), var(--secondary));
+            border-radius: 10px;
+        }
+
+        .playing-active {
+            background: linear-gradient(90deg, rgba(139, 92, 246, 0.3) 0%, transparent 100%);
+            border-left: 4px solid var(--secondary);
+        }
+
+        @keyframes rotate-slow {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .disc-animation {
+            animation: rotate-slow 12s linear infinite;
+            animation-play-state: paused;
+        }
+
+        .is-playing .disc-animation {
+            animation-play-state: running;
+        }
+
+        /* 作者名基础样式：静止状态下为紫色渐变 */
+        .author-tag-animated {
+            background: linear-gradient(
+                to right, 
+                #8b5cf6, #ec4899, #06b6d4, #8b5cf6
+            );
+            background-size: 300% auto;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 800;
+            display: inline-block;
+            text-shadow: 0 0 20px rgba(139, 92, 246, 0.1);
+            transition: all 0.5s ease;
+        }
+
+        /* 仅在播放时激活的动态特效 */
+        .is-playing .author-tag-animated {
+            animation: shine 3s linear infinite, floating 2s ease-in-out infinite;
+            text-shadow: 0 0 20px rgba(139, 92, 246, 0.4);
+        }
+
+        @keyframes shine {
+            to { background-position: 300% center; }
+        }
+
+        @keyframes floating {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-5px) scale(1.05); }
+        }
+
+        /* 呼吸灯效果 */
+        .play-btn-glow {
+            box-shadow: 0 0 20px rgba(139, 92, 246, 0.5);
+            transition: all 0.3s ease;
+        }
+        .play-btn-glow:hover {
+            box-shadow: 0 0 30px rgba(236, 72, 153, 0.8);
+            transform: scale(1.05);
+        }
+
+        .progress-bar {
+            transition: width 0.1s linear;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 背景光晕 -->
+    <div class="bg-glow glow-1"></div>
+    <div class="bg-glow glow-2"></div>
+    <div class="bg-glow glow-3"></div>
+
+    <div class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 p-6 lg:h-[650px] relative z-10">
+        
+        <!-- 左侧：播放控制核心 -->
+        <div class="lg:col-span-5 glass-panel p-10 flex flex-col items-center justify-between text-center overflow-hidden relative">
+            
+            <div class="w-full">
+                <!-- 黑胶唱片视觉 -->
+                <div class="relative mx-auto w-56 h-56 mb-10 group">
+                    <div class="absolute inset-0 rounded-full bg-gradient-to-tr from-slate-900 to-slate-800 p-1 shadow-2xl disc-animation">
+                        <div class="w-full h-full rounded-full border-[12px] border-slate-900 flex items-center justify-center relative overflow-hidden">
+                            <!-- 模拟唱片纹路 -->
+                            <div class="absolute inset-0 opacity-20" style="background: repeating-radial-gradient(circle, transparent, transparent 2px, #fff 3px, transparent 4px);"></div>
+                            <div id="coverPlaceholder" class="w-24 h-24 rounded-full bg-gradient-to-br from-indigo-500 to-pink-500 flex items-center justify-center">
+                                <i class="fas fa-music text-4xl text-white/50"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- 唱针部件 -->
+                    <div class="absolute -top-4 -right-2 w-16 h-24 origin-top-right transition-transform duration-500 opacity-80" id="stylus">
+                        <div class="w-2 h-20 bg-slate-400 rounded-full ml-auto shadow-lg"></div>
+                    </div>
+                </div>
+
+                <h2 id="currentTitle" class="text-3xl font-bold truncate mb-2 bg-gradient-to-r from-white to-slate-400 bg-clip-text">未在播放</h2>
+                <div class="flex flex-col items-center justify-center gap-1 mb-8">
+                    <span class="text-slate-500 text-[10px] uppercase tracking-widest font-bold">Producer</span>
+                    <!-- 这个中文名现在仅在播放时动画 -->
+                    <span class="author-tag-animated text-xl">泡面文文</span>
+                </div>
+
+                <!-- 进度条 -->
+                <div class="w-full mb-8">
+                    <div class="flex justify-between text-xs font-medium text-slate-400 mb-3 px-1">
+                        <span id="currentTime">00:00</span>
+                        <span id="duration">00:00</span>
+                    </div>
+                    <div id="progressContainer" class="relative h-2 bg-white/10 rounded-full cursor-pointer group">
+                        <div id="progressBar" class="progress-bar absolute top-0 left-0 h-full bg-gradient-to-r from-violet-500 to-pink-500 rounded-full w-0"></div>
+                        <div class="absolute top-1/2 -translate-y-1/2 w-4 h-4 bg-white rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity" id="progressHandle" style="left: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- 控制按钮 -->
+                <div class="flex items-center justify-center space-x-8">
+                    <button id="toggleRepeat" class="text-slate-400 hover:text-white transition" title="播放模式">
+                        <i class="fas fa-redo-alt"></i>
+                    </button>
+                    <button id="prevBtn" class="text-2xl hover:text-pink-400 transition transform active:scale-90">
+                        <i class="fas fa-step-backward"></i>
+                    </button>
+                    <button id="playBtn" class="w-16 h-16 bg-white text-slate-900 rounded-full flex items-center justify-center play-btn-glow transition shadow-xl">
+                        <i class="fas fa-play text-xl ml-1"></i>
+                    </button>
+                    <button id="nextBtn" class="text-2xl hover:text-pink-400 transition transform active:scale-90">
+                        <i class="fas fa-step-forward"></i>
+                    </button>
+                    <div class="relative group">
+                        <button id="volumeBtn" class="text-slate-400 hover:text-white transition">
+                            <i class="fas fa-volume-up"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 底部作者标识 (保持静止) -->
+            <div class="mt-4 opacity-30 text-[10px] uppercase tracking-[0.2em] hover:opacity-100 transition duration-500">
+                Design by <span class="font-bold text-slate-300">PAOMIAN WENWEN</span>
+            </div>
+        </div>
+
+        <!-- 右侧：列表管理 -->
+        <div class="lg:col-span-7 glass-panel flex flex-col overflow-hidden">
+            <div class="p-8 border-b border-white/5 flex justify-between items-center bg-white/5">
+                <div>
+                    <h3 class="text-2xl font-bold">播放列表</h3>
+                    <p class="text-xs text-slate-400 mt-1">管理您的本地音乐库</p>
+                </div>
+                <label class="cursor-pointer bg-gradient-to-r from-violet-600 to-pink-600 hover:from-violet-500 hover:to-pink-500 px-6 py-2.5 rounded-full transition shadow-lg text-sm font-semibold flex items-center gap-2 transform hover:-translate-y-1">
+                    <i class="fas fa-cloud-upload-alt"></i> 导入音乐
+                    <input type="file" id="fileInput" multiple accept="audio/*" class="hidden">
+                </label>
+            </div>
+
+            <div id="songList" class="song-list flex-1 overflow-y-auto p-4 space-y-2">
+                <!-- 列表项 -->
+            </div>
+
+            <div class="p-5 bg-black/40 backdrop-blur-md flex justify-between items-center px-8 border-t border-white/5">
+                <div class="flex items-center gap-3">
+                    <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+                    <span class="text-xs text-slate-400 font-medium">数据库连接正常</span>
+                </div>
+                <span id="totalCount" class="text-xs font-bold text-pink-500 bg-pink-500/10 px-3 py-1 rounded-full">0 SONGS</span>
+            </div>
+        </div>
+    </div>
+
+    <audio id="mainAudio"></audio>
+
+    <script>
+        /**
+         * 数据库操作模块 (IndexedDB)
+         */
+        const DB_NAME = 'ProfessionalMusicPlayerDB';
+        const DB_VERSION = 1;
+        const STORE_NAME = 'songs';
+        let db;
+
+        const initDB = () => {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                request.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) {
+                        db.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
+                    }
+                };
+                request.onsuccess = (e) => {
+                    db = e.target.result;
+                    resolve(db);
+                };
+                request.onerror = (e) => reject(e);
+            });
+        };
+
+        const saveSong = (songData) => {
+            return new Promise((resolve) => {
+                const transaction = db.transaction([STORE_NAME], 'readwrite');
+                const store = transaction.objectStore(STORE_NAME);
+                store.add(songData).onsuccess = () => resolve();
+            });
+        };
+
+        const getAllSongs = () => {
+            return new Promise((resolve) => {
+                const transaction = db.transaction([STORE_NAME], 'readonly');
+                const store = transaction.objectStore(STORE_NAME);
+                store.getAll().onsuccess = (e) => resolve(e.target.result);
+            });
+        };
+
+        const deleteSongFromDB = (id) => {
+            return new Promise((resolve) => {
+                const transaction = db.transaction([STORE_NAME], 'readwrite');
+                const store = transaction.objectStore(STORE_NAME);
+                store.delete(id).onsuccess = () => resolve();
+            });
+        };
+
+        /**
+         * 播放器核心变量
+         */
+        const audio = document.getElementById('mainAudio');
+        const playBtn = document.getElementById('playBtn');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const fileInput = document.getElementById('fileInput');
+        const songListContainer = document.getElementById('songList');
+        const progressBar = document.getElementById('progressBar');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressHandle = document.getElementById('progressHandle');
+        const currentTimeEl = document.getElementById('currentTime');
+        const durationEl = document.getElementById('duration');
+        const currentTitleEl = document.getElementById('currentTitle');
+        const toggleRepeatBtn = document.getElementById('toggleRepeat');
+        const totalCountEl = document.getElementById('totalCount');
+        const stylus = document.getElementById('stylus');
+
+        let playlist = [];
+        let currentIndex = -1;
+        let repeatMode = 'list'; // 'list', 'one', 'random'
+
+        const formatTime = (secs) => {
+            if (isNaN(secs)) return "00:00";
+            const min = Math.floor(secs / 60);
+            const sec = Math.floor(secs % 60);
+            return `${min.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}`;
+        };
+
+        // 渲染列表
+        const renderPlaylist = () => {
+            if (playlist.length === 0) {
+                songListContainer.innerHTML = `
+                    <div class="flex flex-col items-center justify-center h-full text-slate-600 py-20">
+                        <i class="fas fa-compact-disc text-6xl mb-4 opacity-20 animate-spin-slow"></i>
+                        <p class="font-medium">尚未添加任何音乐</p>
+                        <p class="text-xs mt-1">导入的文件将永久保存在浏览器中</p>
+                    </div>`;
+                totalCountEl.innerText = "0 SONGS";
+                return;
+            }
+
+            totalCountEl.innerText = `${playlist.length} SONGS`;
+            songListContainer.innerHTML = '';
+            playlist.forEach((song, index) => {
+                const isPlaying = currentIndex === index;
+                const item = document.createElement('div');
+                item.className = `group flex items-center justify-between p-4 rounded-2xl cursor-pointer transition-all duration-300 ${isPlaying ? 'playing-active shadow-lg' : 'hover:bg-white/5'}`;
+                item.innerHTML = `
+                    <div class="flex items-center gap-4 flex-1 overflow-hidden" onclick="playSong(${index})">
+                        <div class="w-12 h-12 rounded-xl flex items-center justify-center transition-all ${isPlaying ? 'bg-pink-500 text-white shadow-lg shadow-pink-500/40' : 'bg-slate-800 text-slate-500 group-hover:bg-slate-700'}">
+                            ${isPlaying ? '<i class="fas fa-volume-up animate-bounce"></i>' : '<i class="fas fa-play text-sm"></i>'}
+                        </div>
+                        <div class="overflow-hidden">
+                            <h4 class="font-semibold truncate ${isPlaying ? 'text-white' : 'text-slate-300'}">${song.name}</h4>
+                            <p class="text-[10px] uppercase tracking-wider text-slate-500 mt-0.5">${(song.file.size / (1024*1024)).toFixed(2)} MB • AUDIO</p>
+                        </div>
+                    </div>
+                    <button onclick="removeSong(event, ${song.id})" class="opacity-0 group-hover:opacity-100 p-3 text-slate-500 hover:text-red-400 transition-all">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                `;
+                songListContainer.appendChild(item);
+            });
+        };
+
+        // 播放逻辑
+        window.playSong = (index) => {
+            if (index < 0 || index >= playlist.length) return;
+            
+            currentIndex = index;
+            const song = playlist[index];
+            
+            if (audio.src) URL.revokeObjectURL(audio.src);
+            
+            const url = URL.createObjectURL(song.file);
+            audio.src = url;
+            audio.play();
+            
+            currentTitleEl.innerText = song.name;
+            playBtn.innerHTML = '<i class="fas fa-pause text-xl"></i>';
+            playBtn.classList.add('bg-pink-500', 'text-white');
+            playBtn.classList.remove('bg-white', 'text-slate-900');
+            
+            document.body.classList.add('is-playing');
+            stylus.style.transform = 'rotate(-15deg)'; // 唱针放下
+            renderPlaylist();
+        };
+
+        window.removeSong = async (e, id) => {
+            e.stopPropagation();
+            const deletedIndex = playlist.findIndex(s => s.id === id);
+            await deleteSongFromDB(id);
+            playlist = await getAllSongs();
+            
+            if (currentIndex === deletedIndex) {
+                audio.pause();
+                audio.src = '';
+                currentTitleEl.innerText = "未在播放";
+                currentIndex = -1;
+                document.body.classList.remove('is-playing');
+                stylus.style.transform = 'rotate(0deg)';
+                playBtn.innerHTML = '<i class="fas fa-play text-xl ml-1"></i>';
+                playBtn.classList.remove('bg-pink-500', 'text-white');
+                playBtn.classList.add('bg-white', 'text-slate-900');
+            } else if (currentIndex > deletedIndex) {
+                currentIndex--;
+            }
+            renderPlaylist();
+        };
+
+        playBtn.onclick = () => {
+            if (!audio.src) {
+                if (playlist.length > 0) playSong(0);
+                return;
+            }
+            if (audio.paused) {
+                audio.play();
+                playBtn.innerHTML = '<i class="fas fa-pause text-xl"></i>';
+                document.body.classList.add('is-playing');
+                stylus.style.transform = 'rotate(-15deg)';
+            } else {
+                audio.pause();
+                playBtn.innerHTML = '<i class="fas fa-play text-xl ml-1"></i>';
+                document.body.classList.remove('is-playing');
+                stylus.style.transform = 'rotate(0deg)';
+            }
+        };
+
+        prevBtn.onclick = () => {
+            let nextIdx = currentIndex - 1;
+            if (nextIdx < 0) nextIdx = playlist.length - 1;
+            playSong(nextIdx);
+        };
+
+        nextBtn.onclick = () => {
+            let nextIdx = currentIndex + 1;
+            if (nextIdx >= playlist.length) nextIdx = 0;
+            playSong(nextIdx);
+        };
+
+        toggleRepeatBtn.onclick = () => {
+            const icons = {
+                list: '<i class="fas fa-redo-alt"></i>',
+                one: '<i class="fas fa-redo text-pink-400"></i>',
+                random: '<i class="fas fa-random text-pink-400"></i>'
+            };
+            if (repeatMode === 'list') repeatMode = 'one';
+            else if (repeatMode === 'one') repeatMode = 'random';
+            else repeatMode = 'list';
+            toggleRepeatBtn.innerHTML = icons[repeatMode];
+        };
+
+        audio.onended = () => {
+            if (repeatMode === 'one') audio.play();
+            else if (repeatMode === 'random') playSong(Math.floor(Math.random() * playlist.length));
+            else nextBtn.onclick();
+        };
+
+        audio.ontimeupdate = () => {
+            if (audio.duration) {
+                const percent = (audio.currentTime / audio.duration) * 100;
+                progressBar.style.width = `${percent}%`;
+                progressHandle.style.left = `${percent}%`;
+                currentTimeEl.innerText = formatTime(audio.currentTime);
+            }
+        };
+
+        audio.onloadedmetadata = () => {
+            durationEl.innerText = formatTime(audio.duration);
+        };
+
+        progressContainer.onclick = (e) => {
+            if (!audio.duration) return;
+            const width = progressContainer.clientWidth;
+            const clickX = e.offsetX;
+            audio.currentTime = (clickX / width) * audio.duration;
+        };
+
+        fileInput.onchange = async (e) => {
+            const files = Array.from(e.target.files);
+            for (const file of files) {
+                const songData = {
+                    name: file.name.replace(/\.[^/.]+$/, ""),
+                    file: file,
+                    added: Date.now()
+                };
+                await saveSong(songData);
+            }
+            playlist = await getAllSongs();
+            renderPlaylist();
+            fileInput.value = '';
+        };
+
+        window.onload = async () => {
+            await initDB();
+            playlist = await getAllSongs();
+            renderPlaylist();
+        };
+    </script>
+</body>
+</html>
